@@ -1,17 +1,18 @@
 
 services:
   minio:
-    image: quay.io/minio/minio:latest
+    image: rustfs/rustfs:latest
     container_name: minio_storage
     ports:
-      - "9000:9000" # API Port
-      - "9001:9001" # Web UI Console
+      - "9000:9000"
+      - "9001:9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      RUSTFS_ROOT_USER: admin
+      RUSTFS_ROOT_PASSWORD: password123
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
     volumes:
       - minio_data:/data
-    command: server /data --console-address ":9001"
     restart: unless-stopped
 
   rabbitmq:

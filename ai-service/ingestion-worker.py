@@ -4,8 +4,10 @@ import pika
 from minio import Minio
 from qdrant_client import QdrantClient
 import uuid
+import ollama
 
 # LangChain Imports
+from langchain_core.documents import Document
 from langchain_community.document_loaders import PyMuPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_ollama import OllamaEmbeddings
@@ -29,20 +31,64 @@ embedder = OllamaEmbeddings(
 )
 COLLECTION_NAME = "visionvault_parent_child_v1"
 
+
+
+def describe_image(local_path):
+    response = ollama.chat(
+        model="qwen2.5vl:3b",
+        keep_alive=-1,
+        stream=False,
+        messages=[
+            {
+                "role": "user",
+                "content": (
+                    "Describe this image for document search. Include the "
+                    "important objects, visible text, and the main information shown."
+                ),
+                "images": [local_path]
+            }
+        ]
+    )
+
+    return response['message']['content']
+
+
 def process_document(ch, method, properties, body):
     message = json.loads(body)
     document_id = message.get("documentId")
     bucket_name = message.get("bucketName")
+    content_type = message.get("contentType")
+    session_id = message.get("sessionId")
     local_path = f"./{document_id}"
 
     try:
+        if not session_id:
+            raise ValueError("Session ID is required to process this document")
+
         print(f"[*] Downloading {document_id} from MinIO...")
         minio_client.fget_object(bucket_name, document_id, local_path)
 
-        # 3. LangChain Document Loading
-        print(f"[*] Extracting text using PyMuPDFLoader...")
-        loader = PyMuPDFLoader(file_path=local_path)
-        docs = loader.load()
+        # 3. Load document text or describe an uploaded image
+        if content_type and content_type.startswith("image/"):
+            print(f"[*] Describing image {document_id}...")
+            image_description = describe_image(local_path)
+            docs = [
+                Document(
+                    page_content=image_description,
+                    metadata={
+                        "document_id": document_id,
+                        "session_id": session_id,
+                        "content_type": content_type,
+                        "source_type": "image"
+                    }
+                )
+            ]
+        else:
+            print(f"[*] Extracting text using PyMuPDFLoader...")
+            loader = PyMuPDFLoader(file_path=local_path)
+            docs = loader.load()
+            for doc in docs:
+                doc.metadata["source_type"] = "pdf"
 
                 # 4. Create larger parent chunks, then smaller searchable child chunks
         parent_splitter = RecursiveCharacterTextSplitter(
@@ -64,8 +110,10 @@ def process_document(ch, method, properties, body):
             for child in children:
                 child.metadata.update({
                     "document_id": document_id,
+                    "session_id": session_id,
                     "parent_id": parent_id,
                     "parent_text": parent.page_content,
+                    "source_type": parent.metadata.get("source_type", "pdf")
                 })
                 child_docs.append(child)
 

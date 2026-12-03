@@ -1,8 +1,12 @@
 const handleChat = async (req, res) => {
-    const { query } = req.body;
+    const { query, sessionId } = req.body;
 
     if (!query) {
         return res.status(400).json({ error: 'Query is required' });
+    }
+
+    if (!sessionId) {
+        return res.status(400).json({ error: 'Session ID is required' });
     }
  
     try {
@@ -12,7 +16,7 @@ const handleChat = async (req, res) => {
             headers: {
                 'Content-Type': 'application/json'      
             },
-            body: JSON.stringify({ query })
+            body: JSON.stringify({ query, session_id: sessionId })
         });
 
         if (!pythonResponse.ok) {
@@ -34,4 +38,4 @@ const handleChat = async (req, res) => {
     }
 };
 
-module.exports = { handleChat };  
+module.exports = { handleChat };

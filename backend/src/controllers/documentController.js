@@ -1,3 +1,4 @@
+const { randomUUID } = require('crypto');
 const { minioClient, BUCKET_NAME } = require('../config/minio');
 const {publishToQueue}=require("../config/rabbitmq")
 
@@ -7,6 +8,15 @@ const uploadDocument = async (req, res) => {
         if (!req.file) {
             return res.status(400).json({
                 error: 'No file provided'
+            });
+        }
+
+        const sessionId = req.body.sessionId || randomUUID();
+        const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+        if (!sessionIdPattern.test(sessionId)) {
+            return res.status(400).json({
+                error: 'Invalid session ID'
             });
         }
 
@@ -29,12 +39,15 @@ const uploadDocument = async (req, res) => {
         const taskPayload = {
             documentId: objectName,
             bucketName: BUCKET_NAME,
+            contentType: req.file.mimetype,
+            sessionId,
             status: 'Processing'
         };
         await publishToQueue(taskPayload);
         res.json({
             message: 'Upload successful',
-            documentId: objectName
+            documentId: objectName,
+            sessionId
         });
 
     } catch (error) {
