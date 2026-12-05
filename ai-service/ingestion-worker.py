@@ -220,7 +220,7 @@ connection = pika.BlockingConnection(
         credentials=credentials,
         heartbeat=600,
         blocked_connection_timeout=600,
-    )
+    ) 
     )
 channel = connection.channel()
 
